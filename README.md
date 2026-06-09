@@ -151,14 +151,6 @@ Full discussion: [docs/results.md](docs/results.md)
 
 ---
 
-## Limitations
-
-- Single random seed (42); no multi-seed variance characterization.
-- No hyperparameter tuning; the degradation in the baseline run is a known DQN failure mode that better hyperparameters could mitigate.
-- Random initial state injection uses an internal pyRDDLGym API (`env.sampler.subs`) that is not officially documented and may change in future versions.
-
----
-
 ## Attribution
 
 The original `cart_pole_discrete` RDDL domain is from the [pyRDDLGym examples repository](https://github.com/pyrddlgym-project/pyRDDLGym), originally authored by Mike Gimelfarb. The unmodified domain is preserved in `rddl/original/domain.rddl` for reference.
