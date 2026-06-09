@@ -1,0 +1,123 @@
+////////////////////////////////////////////////////////////////////
+// CartPole Discrete — do-nothing action + shaped reward
+//
+// Based on the cart_pole_discrete domain from pyRDDLGym.
+// Four changes compared to the original (marked [CHANGED]):
+//   1. force-side comment  — added description of value 2
+//   2. force CPF           — added else-if branch for force-side == 2
+//   3. action-preconditions — upper bound changed from 1 to 2
+//   4. reward              — replaced with shaped (quadratic penalty) reward
+//
+// Variable mapping (RDDL identifiers):
+//   pos     — cart position
+//   vel     — cart velocity
+//   ang-pos — pole angle
+//   ang-vel — pole angular velocity
+//   force   — applied force (interm-fluent computed before reward)
+//   FORCE-MAG — force magnitude constant = 10.0
+////////////////////////////////////////////////////////////////////
+domain cart_pole_do_nothing_shaped_reward {
+
+    requirements = {
+        reward-deterministic
+    };
+
+    pvariables {
+
+        // ----- physical constants -----
+        GRAVITY   : { non-fluent, real, default = 9.8 };
+        FORCE-MAG : { non-fluent, real, default = 10.0 };
+
+        CART-MASS : { non-fluent, real, default = 1.0 };
+        POLE-MASS : { non-fluent, real, default = 0.1 };
+        POLE-LEN  : { non-fluent, real, default = 0.5 };
+
+        TIME-STEP : { non-fluent, real, default = 0.02 };
+        POS-LIMIT : { non-fluent, real, default = 2.4 };
+        ANG-LIMIT : { non-fluent, real, default = 0.2094395 };
+
+        // ----- intermediate fluents -----
+        force   : { interm-fluent, real };   // actual signed force applied to cart
+        temp    : { interm-fluent, real };   // helper for angular acceleration
+        acc     : { interm-fluent, real };   // linear acceleration of cart
+        ang-acc : { interm-fluent, real };   // angular acceleration of pole
+
+        // ----- state fluents -----
+        pos     : { state-fluent, real, default = 0 };   // cart position
+        ang-pos : { state-fluent, real, default = 0 };   // pole angle
+        vel     : { state-fluent, real, default = 0 };   // cart velocity
+        ang-vel : { state-fluent, real, default = 0 };   // pole angular velocity
+
+        // ----- [CHANGED #1] action fluent -----
+        // 0 = push left | 1 = push right | 2 = do nothing (force = 0)
+        force-side : { action-fluent, int, default = 0 };
+    };
+
+    cpfs {
+
+        // ----- [CHANGED #2] force calculation -----
+        // Original: force = if (force-side == 1) then FORCE-MAG else -FORCE-MAG
+        // Added: else-if branch for force-side == 2 (do nothing -> zero force)
+        force = if (force-side == 1) then FORCE-MAG
+                else if (force-side == 2) then 0.0
+                else -FORCE-MAG;
+
+        // pole angular acceleration (Euler-Lagrange dynamics)
+        temp = (force + POLE-LEN * POLE-MASS * pow[ang-vel, 2] * sin[ang-pos]) /
+               (CART-MASS + POLE-MASS);
+        ang-acc = (GRAVITY * sin[ang-pos] - cos[ang-pos] * temp) /
+                  (POLE-LEN * ((4.0 / 3.0) - (POLE-MASS * pow[cos[ang-pos], 2] /
+                   (CART-MASS + POLE-MASS))));
+
+        // cart linear acceleration
+        acc = temp - (POLE-LEN * POLE-MASS * ang-acc * cos[ang-pos] /
+              (CART-MASS + POLE-MASS));
+
+        // Euler integration
+        pos'     = pos     + TIME-STEP * vel;
+        ang-pos' = ang-pos + TIME-STEP * ang-vel;
+        vel'     = vel     + TIME-STEP * acc;
+        ang-vel' = ang-vel + TIME-STEP * ang-acc;
+    };
+
+    // ----- [CHANGED #4] shaped reward -----
+    // Penalizes deviation from the ideal state (all variables = 0):
+    //   -pos^2       penalizes cart position away from center
+    //   -vel^2       penalizes cart velocity
+    //   -ang-pos^2   penalizes pole angle from upright
+    //   -ang-vel^2   penalizes pole angular velocity
+    //   -0.1*(force/FORCE-MAG)^2  small efficiency penalty for applying force
+    //
+    // Maximum reward = 0 (perfect upright balance with no force).
+    // All terms are non-positive, so reward is always <= 0.
+    reward = -(pos * pos)
+             - (vel * vel)
+             - (ang-pos * ang-pos)
+             - (ang-vel * ang-vel)
+             - 0.1 * (force / FORCE-MAG) * (force / FORCE-MAG);
+
+    termination {
+        pos < -POS-LIMIT | pos > POS-LIMIT;
+        ang-pos < -ANG-LIMIT | ang-pos > ANG-LIMIT;
+    };
+
+    state-invariants {
+        pos >= -POS-LIMIT;
+        pos <= POS-LIMIT;
+        ang-pos >= -ANG-LIMIT;
+        ang-pos <= ANG-LIMIT;
+
+        GRAVITY >= 0 ^ FORCE-MAG >= 0;
+        CART-MASS >= 0 ^ POLE-MASS >= 0 ^ POLE-LEN >= 0;
+        TIME-STEP >= 0 ^ POS-LIMIT >= 0 ^ ANG-LIMIT >= 0;
+    };
+
+    // ----- [CHANGED #3] action preconditions -----
+    // Original: force-side <= 1   (only 0 and 1 valid)
+    // Now:      force-side <= 2   (0, 1, and 2 valid)
+    action-preconditions {
+        force-side >= 0;
+        force-side <= 2;
+    };
+
+}

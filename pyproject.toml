@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=42"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dqn-rddl-cartpole"
+version = "0.1.0"
+description = "Deep Q-Network with reward shaping on an RDDL-based CartPole environment"
+requires-python = ">=3.9"
+dependencies = [
+    "pyRDDLGym>=2.5",
+    "torch>=2.0",
+    "numpy>=1.24",
+    "matplotlib>=3.7",
+    "pandas>=2.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
